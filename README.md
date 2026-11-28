@@ -7,6 +7,7 @@ A personal playground for learning Low-Level Design (LLD) and design patterns. E
 | Pattern | File | Problem solved |
 | --- | --- | --- |
 | Strategy | [strategy_pattern.js](strategy_pattern.js) | Payment routing: pick a payment provider using a per-merchant rule |
+| Strategy | [retry_policies_webhook.js](retry_policies_webhook.js) | Webhook retries: no retry, fixed delay or exponential backoff, switchable per merchant |
 
 More patterns will be added as I learn them.
 
