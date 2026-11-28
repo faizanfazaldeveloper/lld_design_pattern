@@ -1,13 +1,14 @@
 # LLD Design Patterns
 
-A personal playground for learning Low-Level Design (LLD) and design patterns. Each pattern is explained through a small, runnable JavaScript example built around a realistic problem.
+A personal playground for learning Low-Level Design (LLD) and design patterns. Each pattern is practised through small, runnable JavaScript examples built around realistic problems.
 
 ## Patterns
 
-| Pattern | File | Problem solved |
+| Pattern | Example | Problem solved |
 | --- | --- | --- |
 | Strategy | [strategy_pattern.js](strategy_pattern.js) | Payment routing: pick a payment provider using a per-merchant rule |
 | Strategy | [retry_policies_webhook.js](retry_policies_webhook.js) | Webhook retries: no retry, fixed delay or exponential backoff, switchable per merchant |
+| Strategy | [payment_reconciliation.js](payment_reconciliation.js) | Payment reconciliation: match provider report rows to internal transactions |
 
 More patterns will be added as I learn them.
 
@@ -17,11 +18,24 @@ Requires [Node.js](https://nodejs.org/).
 
 ```bash
 node strategy_pattern.js
+node retry_policies_webhook.js
+node payment_reconciliation.js
 ```
 
-## Strategy Pattern — Payment routing
+## Strategy Pattern
 
-**Problem:** A payment gateway must choose one provider from a list of eligible providers. Each merchant can configure its own routing rule and switch it at runtime.
+The Strategy pattern moves each algorithm into its own class behind a common interface. The behavior can then be chosen or swapped at runtime, and new behaviors can be added without touching existing code (Open/Closed Principle).
+
+All three examples follow the same shape:
+
+- **Base strategy:** defines the method every strategy implements.
+- **Concrete strategies:** one class per rule.
+- **Context** (merchant or provider): holds the current strategy and can switch it at runtime.
+- **Service:** calls the context's strategy and never knows which rule it is running.
+
+### 1. Payment routing
+
+A payment gateway must choose one provider from a list of eligible providers. Each merchant configures its own routing rule.
 
 | Provider | Fee | Approval rate |
 | --- | --- | --- |
@@ -38,16 +52,36 @@ node strategy_pattern.js
 5. If the eligible list is empty, return `null`.
 6. A new rule can be added later without modifying the routing service.
 
-**Design**
+**Classes:** `paymentStrategy`, `lowestFeesStrategy`, `highestApprovalRateStrategy`, `Merchant`, `paymentRoutingService`
 
-- `paymentStrategy`: the base strategy with a `selectProvider(eligibleProviders)` method.
-- `lowestFeesStrategy` and `highestApprovalRateStrategy`: concrete strategies.
-- `Merchant`: holds its current strategy; `setMerchatStrategy()` swaps it at runtime.
-- `paymentRoutingService`: asks the merchant's strategy to pick a provider. It never knows which rule is used, so adding a new strategy needs no change here.
+**Output:** lowest fee → Provider B (1.7%); highest approval rate → Provider C (96%)
 
-**Output**
+### 2. Webhook retry policies
 
-- Lowest fee → Provider B (1.7%)
-- Highest approval rate → Provider C (96%)
+When a webhook delivery fails, the service asks the merchant's retry policy how many seconds to wait before the next attempt. `null` means stop retrying.
 
-**Key takeaway:** The Strategy pattern moves each algorithm into its own class behind a common interface, so the behavior can be chosen or swapped at runtime and new behaviors can be added without touching existing code (Open/Closed Principle).
+| Policy | Attempt 1 | Attempt 2 | Attempt 3 | Attempt 4 |
+| --- | --- | --- | --- | --- |
+| No retry | `null` | – | – | – |
+| Fixed delay | 30s | 30s | 30s | `null` |
+| Exponential backoff | 10s | 20s | 40s | `null` |
+
+**Classes:** `RetryPolicy`, `NoRetryPolicy`, `FixedDelayPolicy`, `ExponentialBackoffPolicy`, `Merchant`, `WebhookDeliveryService`
+
+### 3. Payment reconciliation
+
+Each row in a provider's settlement report must be matched to an internal transaction. Each provider uses its own matching rule, and every match returns one of three outcomes: `matched`, `not_found` or `ambiguous`.
+
+| Strategy | How it matches |
+| --- | --- |
+| Reference match | Same provider reference |
+| Amount and time match | Same amount and currency, within ±5 minutes |
+| Reference with fallback | Reference match first; amount and time only when nothing is found (not when the result is ambiguous) |
+
+The fallback strategy is built from the other two strategies, which shows that strategies can be composed.
+
+**Classes:** `MatchingStrategy`, `ReferenceMatchStrategy`, `AmountAndTimeMatchStrategy`, `ReferenceWithFallbackStrategy`, `PaymentProvider`, `ReconciliationService`
+
+## Key takeaway
+
+Separate what changes (the rules) from what stays stable (the service that uses them). Adding a new rule then means adding a new class, not editing working code.
