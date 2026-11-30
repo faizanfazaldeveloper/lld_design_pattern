@@ -9,6 +9,7 @@ A personal playground for learning Low-Level Design (LLD) and design patterns. E
 | Strategy | [strategy_pattern.js](strategy_pattern.js) | Payment routing: pick a payment provider using a per-merchant rule |
 | Strategy | [retry_policies_webhook.js](retry_policies_webhook.js) | Webhook retries: no retry, fixed delay or exponential backoff, switchable per merchant |
 | Strategy | [payment_reconciliation.js](payment_reconciliation.js) | Payment reconciliation: match provider report rows to internal transactions |
+| Singleton | [singleton_pattern.js](singleton_pattern.js) | One shared config, logger and DB connection pool: eager, lazy and thread-safe initialization |
 
 More patterns will be added as I learn them.
 
@@ -20,6 +21,7 @@ Requires [Node.js](https://nodejs.org/).
 node strategy_pattern.js
 node retry_policies_webhook.js
 node payment_reconciliation.js
+node singleton_pattern.js
 ```
 
 ## Strategy Pattern
@@ -82,6 +84,22 @@ The fallback strategy is built from the other two strategies, which shows that s
 
 **Classes:** `MatchingStrategy`, `ReferenceMatchStrategy`, `AmountAndTimeMatchStrategy`, `ReferenceWithFallbackStrategy`, `PaymentProvider`, `ReconciliationService`
 
-## Key takeaway
+**Key takeaway:** Separate what changes (the rules) from what stays stable (the service that uses them). Adding a new rule then means adding a new class, not editing working code.
 
-Separate what changes (the rules) from what stays stable (the service that uses them). Adding a new rule then means adding a new class, not editing working code.
+## Singleton Pattern
+
+The Singleton pattern makes sure a class has exactly one instance and gives the whole app one way to reach it. Calling `new` directly throws an error; callers use `getInstance()`.
+
+The example is a payment service that shares one config, one logger and one database connection pool.
+
+| Initialization | Class | When the instance is created | Use when |
+| --- | --- | --- | --- |
+| Eager | `AppConfig` | When the class loads | The object is cheap and always needed |
+| Lazy | `Logger` | On the first `getInstance()` call | The object is costly or might not be used |
+| Thread-safe lazy | `Database` | On first use, exactly once even under concurrent calls | Setup is async (e.g. opening connections) |
+
+**Thread safety in JavaScript:** JavaScript runs on one thread, so a plain lazy check is safe for synchronous code. The race appears with async setup: while the first caller is waiting for the connection, other callers also see "no instance" and create their own. `UnsafeDatabase` shows the bug (5 concurrent calls create 5 databases). `Database` fixes it by caching the promise of the instance, so every caller awaits the same one. This plays the role of the lock used in Java or C++.
+
+**Real use cases:** configuration manager, logger, database connection pool, cache client, rate limiter.
+
+**Downside:** a singleton is global state, which makes testing harder and hides dependencies. Prefer passing the instance in (dependency injection) when you can.
